@@ -279,8 +279,9 @@ const loadVoices=()=>{
 };
 if('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged=loadVoices; }
 /* say acepta texto o lista: textos, {t,slow} para palabra lenta, números = pausa en ms */
-let sid=0;
-const hush=()=>{ sid++; document.documentElement.classList.remove('talking'); const hv=document.querySelector('#pic video'); if(hv) hv.pause(); if(typeof stopListen==='function') stopListen(); if('speechSynthesis' in window) speechSynthesis.cancel() };
+let sid=0, lastCancel=0, keep=[];
+const cancelSpeech=()=>{ try{ if('speechSynthesis' in window && (speechSynthesis.speaking||speechSynthesis.pending)){ speechSynthesis.cancel(); lastCancel=Date.now() } }catch(e){} };
+const hush=()=>{ sid++; document.documentElement.classList.remove('talking'); const hv=document.querySelector('#pic video'); if(hv) hv.pause(); if(typeof stopListen==='function') stopListen(); cancelSpeech() };
 const say=(parts,cb)=>{
   hush(); const id=sid;
   if(!Array.isArray(parts)) parts=[parts];
@@ -300,7 +301,10 @@ const say=(parts,cb)=>{
     let f=0; const go=()=>{ if(!f){f=1;document.documentElement.classList.remove('talking');next()} };
     u.onstart=()=>document.documentElement.classList.add('talking');
     u.onend=go; u.onerror=go; setTimeout(go,3000+o.t.length*140/u.rate);
-    speechSynthesis.speak(u);
+    keep.push(u); if(keep.length>6) keep.shift();
+    const go2=()=>{ if(id!==sid||f) return; try{ if(speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(u) }catch(e){ go() } };
+    const wait=Math.max(0,150-(Date.now()-lastCancel));
+    wait?setTimeout(go2,wait):go2();
   };
   next();
 };
@@ -318,6 +322,20 @@ const tone=(notes,type='sine')=>{
 const yay=()=>tone([[523,.12],[659,.12],[784,.12],[1047,.3]],'triangle');
 const boop=()=>tone([[300,.18],[240,.25]],'sine');
 const pop=()=>tone([[880,.08]],'triangle');
+
+/* iPhone/iPad: el primer toque desbloquea voz y sonido; un audio silencioso hace que suene aunque el interruptor de silencio esté puesto */
+const silentWav=()=>{ const n=2400, b=new Uint8Array(44+n), d=new DataView(b.buffer), w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  w(0,'RIFF'); d.setUint32(4,36+n,true); w(8,'WAVEfmt '); d.setUint32(16,16,true); d.setUint16(20,1,true); d.setUint16(22,1,true); d.setUint32(24,8000,true); d.setUint32(28,8000,true); d.setUint16(32,1,true); d.setUint16(34,8,true); w(36,'data'); d.setUint32(40,n,true); b.fill(128,44);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'})) };
+let unlocked=false;
+const unlockAudio=()=>{
+  if(unlocked) return; unlocked=true;
+  try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') ac.resume() }catch(e){}
+  try{ const a=new Audio(silentWav()); a.play().catch(()=>{}) }catch(e){}
+  try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; keep.push(u); speechSynthesis.speak(u); loadVoices() } }catch(e){}
+};
+['pointerdown','touchend','click','keydown'].forEach(ev=>addEventListener(ev,unlockAudio,{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ try{ if(ac&&ac.state==='suspended') ac.resume(); if('speechSynthesis' in window&&speechSynthesis.paused) speechSynthesis.resume() }catch(e){} } });
 
 const confetti=()=>{
   const c=$('conf'),cols=['#ff8a3d','#ff6f91','#ffc83d','#3fb6e8','#6bd26b','#8b7cf6'];
