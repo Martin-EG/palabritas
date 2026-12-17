@@ -30,7 +30,7 @@ Las fotos, los videos y el progreso se guardan solo en el navegador del disposit
 ## Requisitos
 
 - Un navegador moderno. Funciona mejor en Chrome o Safari.
-- La voz usa las voces en español del dispositivo (`speechSynthesis`).
+- La voz son audios grabados en la carpeta `audio/` (voz Paulina, español de México), que suenan también en iPhone. Si falta un audio, usa la voz en español del dispositivo (`speechSynthesis`).
 - Para que el juego escuche al niño, el navegador debe permitir el micrófono. El reconocimiento de voz de Chrome necesita internet, y en Safari hace falta tener Siri activado. Sin micrófono el juego sigue funcionando con el botón ¡Lo dijo!.
 
 ## Ejecutarlo en local
@@ -45,4 +45,4 @@ y abre <http://localhost:8000>.
 
 ## Estructura
 
-Todo el código está en `index.html`: estilos, ilustraciones SVG, mapa, lógica del juego y reconocimiento de voz.
+Todo el código está en `index.html`: estilos, ilustraciones SVG, mapa, lógica del juego y reconocimiento de voz. La carpeta `audio/` tiene un archivo `.m4a` por cada frase; su nombre es un hash del texto, así que si cambias una palabra o una frase hay que volver a generar sus audios.

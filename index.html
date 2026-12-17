@@ -281,7 +281,38 @@ if('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged=l
 /* say acepta texto o lista: textos, {t,slow} para palabra lenta, números = pausa en ms */
 let sid=0, lastCancel=0, keep=[];
 const cancelSpeech=()=>{ try{ if('speechSynthesis' in window && (speechSynthesis.speaking||speechSynthesis.pending)){ speechSynthesis.cancel(); lastCancel=Date.now() } }catch(e){} };
-const hush=()=>{ sid++; document.documentElement.classList.remove('talking'); const hv=document.querySelector('#pic video'); if(hv) hv.pause(); if(typeof stopListen==='function') stopListen(); cancelSpeech() };
+const hush=()=>{ sid++; document.documentElement.classList.remove('talking'); const hv=document.querySelector('#pic video'); if(hv) hv.pause(); if(typeof stopListen==='function') stopListen(); clearAU(); cancelSpeech() };
+/* Voz grabada (audio/*.m4a, funciona en iPhone). Si falta un audio o no se puede reproducir, usa la voz del navegador. */
+const hk=t=>{let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)};
+const AU=new Audio(); AU.preload='auto'; AU.setAttribute('playsinline','');
+const clearAU=()=>{ AU.onended=AU.onerror=AU.onplaying=null; try{AU.pause()}catch(e){} };
+const playClip=(o,ok,fail)=>{
+  let f=0, started=false, t1, t2;
+  const fin=good=>{ if(f) return; f=1; clearTimeout(t1); clearTimeout(t2); AU.onended=AU.onerror=AU.onplaying=null; document.documentElement.classList.remove('talking'); good?ok():fail() };
+  AU.onplaying=()=>{ started=true; document.documentElement.classList.add('talking'); clearTimeout(t1) };
+  AU.onended=()=>fin(true);
+  AU.onerror=()=>fin(false);
+  t1=setTimeout(()=>{ if(!started) fin(false) },4000);
+  t2=setTimeout(()=>fin(true),15000);
+  try{
+    AU.src='audio/'+(o.slow?'s':'n')+hk(o.t)+'.m4a';
+    AU.playbackRate=Math.min(1.3,Math.max(.7,S.rate/.8));
+    const p=AU.play(); if(p&&p.catch) p.catch(()=>fin(false));
+  }catch(e){ fin(false) }
+};
+const tts=(o,id,done)=>{
+  const u=new SpeechSynthesisUtterance(o.t);
+  const v=voices.find(v=>v.name===S.voice)||voices[0];
+  if(v){u.voice=v;u.lang=v.lang}else u.lang='es-MX';
+  u.rate=o.slow?Math.max(.45,S.rate*.62):S.rate; u.pitch=1.15;
+  let f=0; const go=()=>{ if(!f){f=1;document.documentElement.classList.remove('talking');done()} };
+  u.onstart=()=>document.documentElement.classList.add('talking');
+  u.onend=go; u.onerror=go; setTimeout(go,3000+o.t.length*140/u.rate);
+  keep.push(u); if(keep.length>6) keep.shift();
+  const go2=()=>{ if(id!==sid||f) return; try{ if(speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(u) }catch(e){ go() } };
+  const wait=Math.max(0,150-(Date.now()-lastCancel));
+  wait?setTimeout(go2,wait):go2();
+};
 const say=(parts,cb)=>{
   hush(); const id=sid;
   if(!Array.isArray(parts)) parts=[parts];
@@ -293,18 +324,11 @@ const say=(parts,cb)=>{
     const p=parts[i++];
     if(typeof p==='number'){ setTimeout(next,p); return }
     const o=typeof p==='string'?{t:p}:p;
-    if(!has){ setTimeout(next,700); return }
-    const u=new SpeechSynthesisUtterance(o.t);
-    const v=voices.find(v=>v.name===S.voice)||voices[0];
-    if(v){u.voice=v;u.lang=v.lang}else u.lang='es-MX';
-    u.rate=o.slow?Math.max(.45,S.rate*.62):S.rate; u.pitch=1.15;
-    let f=0; const go=()=>{ if(!f){f=1;document.documentElement.classList.remove('talking');next()} };
-    u.onstart=()=>document.documentElement.classList.add('talking');
-    u.onend=go; u.onerror=go; setTimeout(go,3000+o.t.length*140/u.rate);
-    keep.push(u); if(keep.length>6) keep.shift();
-    const go2=()=>{ if(id!==sid||f) return; try{ if(speechSynthesis.paused) speechSynthesis.resume(); speechSynthesis.speak(u) }catch(e){ go() } };
-    const wait=Math.max(0,150-(Date.now()-lastCancel));
-    wait?setTimeout(go2,wait):go2();
+    playClip(o,()=>{ if(id===sid) next() },()=>{
+      if(id!==sid) return;
+      if(!has){ setTimeout(next,700); return }
+      tts(o,id,()=>{ if(id===sid) next() });
+    });
   };
   next();
 };
@@ -331,7 +355,7 @@ let unlocked=false;
 const unlockAudio=()=>{
   if(unlocked) return; unlocked=true;
   try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') ac.resume() }catch(e){}
-  try{ const a=new Audio(silentWav()); a.play().catch(()=>{}) }catch(e){}
+  try{ AU.src=silentWav(); const pr=AU.play(); if(pr&&pr.catch) pr.catch(()=>{}) }catch(e){}
   try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; keep.push(u); speechSynthesis.speak(u); loadVoices() } }catch(e){}
 };
 ['pointerdown','touchend','click','keydown'].forEach(ev=>addEventListener(ev,unlockAudio,{capture:true,passive:true}));
